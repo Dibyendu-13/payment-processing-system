@@ -1,0 +1,65 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  merchantId      String
+  idempotencyKey  String
+  amount          Int
+  currency        String
+  status          PaymentStatus @default(PENDING)
+  attemptCount    Int           @default(0)
+  maxAttempts     Int           @default(5)
+  gatewayRef      String?
+  failureReason   String?
+  lockedAt        DateTime?
+  lockedBy        String?
+  version         Int           @default(0)
+  requestHash     String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  webhooks        WebhookEvent[]
+
+  @@unique([merchantId, idempotencyKey])
+  @@index([status, createdAt])
+}
+
+model WebhookEvent {
+  id            String   @id
+  paymentId     String?
+  gatewayRef    String
+  eventType     String
+  rawPayload    Json
+  processedAt   DateTime?
+  createdAt     DateTime @default(now())
+  payment       Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([gatewayRef])
+  @@index([paymentId])
+}
+
+model IdempotencyRecord {
+  id              String   @id @default(cuid())
+  merchantId      String
+  idempotencyKey  String
+  requestHash     String
+  responseBody    Json
+  statusCode      Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([merchantId, idempotencyKey])
+}
